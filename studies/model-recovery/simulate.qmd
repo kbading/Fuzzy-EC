@@ -242,13 +242,16 @@ simulate_experiment <- function(
 # global preferences ----
 library(TreeStan)
 
-model_file <- file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6.eqn")
+project_root <- rprojroot::find_rstudio_root_file()
+
+model_file <- file.path(project_root, "model-equations", "wsw-6.eqn")
 response_levels <- MPTinR::check.mpt(model_file)$eqn.order.categories
 
 knitr::opts_chunk$set(
   message = FALSE
   , warning = FALSE
   , cache = TRUE
+  , cache.lazy = FALSE
 )
 options(
   width = 250
@@ -349,6 +352,7 @@ sim4_trial_model <- TreeStan::fit_mpt(
   , formula = ~ 1 + (1 | sid)
   , restrictions = list(G = 1/4)
   , parameterization = "latent_location"
+  , chains = 1
 )
 summary(sim4_trial_model)
 ```
@@ -586,4 +590,80 @@ summary(sim8_trial_model)
 ### Results
 
 US valence memory (parameter $d$) is severely under-estimated.
+
+
+## Re-anaylsis of Experiment 3
+
+```{r}
+#| label: exp3-trial-level-model
+
+study_folder <- file.path(project_root, "studies", "wsw3-joint-analysis")
+
+d <- list(
+  main = readRDS(file.path(project_root, "studies", "wsw3-main", "data", "data.rds"))
+  , pilot2 = readRDS(file.path(project_root, "studies", "wsw3-p2", "data", "data.rds"))
+) |>
+  lapply(function(x) {
+  merge(
+    x = subset(x$memory, select = c(sid, cs, task_focus, mpt_response))
+    , y = subset(x$rating, select = c(sid, cs, task_focus, evaluative_rating, us_valence))
+  )
+}) |>
+  dplyr::bind_rows(.id = "study") |>
+  within({
+    sid <- interaction(study, sid, drop = TRUE, sep = "_")
+    study <- factor(study)
+    cs <- factor(cs)
+    task_focus <- factor(task_focus)
+    us_valence <- factor(
+      ifelse(
+        is.na(us_valence)
+        , "distractor"
+        , as.character(us_valence)
+      )
+      , levels = c("positive", "negative", "distractor")
+    )
+  })
+
+stopifnot(all(with(d, table(sid, as.integer(cs))) == 1L))
+
+# Trial-level model
+exp3_trial_model <- TreeStan::fit_mpt(
+  model = model_file
+  , data = d
+  , response = "mpt_response"
+  , formula = list(
+    ~ task_focus + (1 | sid)
+    , a ~ task_focus * evaluative_rating + (evaluative_rating | sid)
+  )
+  , restrictions = list(G = 1/4)
+  , parameterization = "latent_location"
+  , refresh = if(interactive()) 20L else 0L
+)
+
+summary(exp3_trial_model)
+rm(exp3_trial_model)
+gc()
+```
+
+```{r}
+#| label: exp3-trial-level-model-regression
+
+# Trial-level model with continuous outcome
+exp3_trial_model_regression <- TreeStan::fit_mpt(
+  model = model_file
+  , data = d
+  , response = "mpt_response"
+  , formula = list(
+    ~ task_focus + (1 | sid)
+    , a ~ task_focus * evaluative_rating + (evaluative_rating | sid)
+  )
+  , lm_formula = evaluative_rating ~ us_valence * theta(D) * theta(C) * theta(d) * task_focus - theta(D) - theta(C) - theta(d)
+  , restrictions = list(G = 1/4)
+  , parameterization = "latent_location"
+  , refresh = if(interactive()) 20L else 0L
+)
+
+summary(exp3_trial_model_regression)
+```
 
