@@ -36,9 +36,14 @@ data$'-1'==TRUE | data$'-2'==TRUE | data$'-3'==TRUE | data$'-4'==TRUE | data$'-0
 data <- data[, grep(colnames(data), pattern = "^meta", invert = TRUE), drop = FALSE]
 
 
-if(is.null(data$selected_us)) {
+if(is.null(data$selected_us) && !is.null(data$source_mem)) {
   data$selected_us <- data$source_mem
 }
+
+us_levels <- unique(unlist(data$us_options))
+
+format(object.size(data), "KB")
+
 
 data <- within(data, {
   evaluative_rating  <- as.numeric(evaluative_rating)
@@ -49,6 +54,7 @@ data <- within(data, {
   serious <- as.integer(serious)
   aids <- as.integer(aids)
   careful_reading <- as.integer(careful_reading)
+  us_identity <- factor(us_identity, levels = us_levels)
 
   us_position <- Map(
     x = source_mem
@@ -161,7 +167,7 @@ split(data_list$learning_trial, ~ sid) |>
     )
     
     # 8. korrekte similarity bedingung
-    us <- strsplit(us_identity, split = "_") |>
+    us <- strsplit(as.character(us_identity), split = "_") |>
       do.call(what = "rbind") |>
       as.data.frame()
     
