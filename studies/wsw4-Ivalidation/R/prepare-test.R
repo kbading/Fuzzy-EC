@@ -46,7 +46,6 @@ format(object.size(data), "KB")
 
 
 data <- within(data, {
-  evaluative_rating  <- as.numeric(evaluative_rating)
   us_valence <- factor(us_valence, levels = c("positive", "negative"))
   recognition_response  <- factor(recognition_response, levels = c("new", "old"))
   sid <- as.integer(factor(url.srid))
@@ -90,8 +89,7 @@ data <- within(data, {
 })
 
 # Exclusion criteria ----
-# always the same evaluative rating
-rating_sd <- aggregate(evaluative_rating ~ sid, data = data, FUN = sd)
+
 # always old or always new
 prop_old <- aggregate(cbind(prop_old = recognition_response == "old") ~ sid, data = data, FUN = mean)
 # always the same US position
@@ -103,7 +101,6 @@ excluded_participants <- list(
   not_attention = subset(data, !duplicated(sid) & pay_attention == 0)$sid
   , not_serious = subset(data, !duplicated(sid) & serious == 0)$sid
   , test_runs   = test_runs
-  , always_gave_the_same_rating = with(rating_sd, sid[evaluative_rating == 0])
   , proportion_old              = with(prop_old , sid[prop_old == 0 | prop_old == 1])
   , always_the_same_us_position = with(us_position, sid[us_position == 0])
 )
@@ -113,8 +110,7 @@ data <- subset(
   , TRUE # !(sid %in% unlist(excluded_participants))
 ) |>
   label_variables(
-    evaluative_rating = "Evaluative rating"
-    , us_valence = "US valence"
+    us_valence = "US valence"
     , us_distinctiveness = "US distinctiveness"
   )
 
@@ -380,8 +376,6 @@ rownames(mpt_data_hierarchical) <- as.character(mpt_data_hierarchical$sid)
 dir.create(file.path(study_folder, "data"), showWarnings = FALSE)
 saveRDS(
   list(
-    # rating = rating
-    # , rating_wide = rating_wide
     memory = memory
     # , mpt_data = mpt_data
     , mpt_data_hierarchical = mpt_data_hierarchical
