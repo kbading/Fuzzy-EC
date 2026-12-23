@@ -1,0 +1,76 @@
+---
+title: "*I* validation"
+author: "Marius Barth"
+format: 
+  html:
+    code-fold: true
+editor: source
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| label: setup
+library(TreeStan)
+
+project_root <- rprojroot::find_rstudio_root_file()
+study_folder <- file.path(project_root, "studies", "wsw4-Ivalidation")
+
+d <- readRDS(file.path(study_folder, "data", "data.rds"))
+
+both_conditions <- length(unique(d$mpt_data_hierarchical$us_distinctiveness)) == 2L
+```
+
+```{r}
+agg <- aggregate(
+  cbind(
+    hit = recognition_response == "old" & !is.na(us_identity)
+    , false_alarm = recognition_response == "old" & is.na(us_identity)
+    , miss = recognition_response == "new" & !is.na(us_identity)
+    , correct_rejection = recognition_response == "new" & is.na(us_identity)
+  ) ~ sid
+  , data = d$memory
+  , FUN = sum
+) |>
+  within({
+    hit_rate <- hit / (hit + miss)
+    false_alarm_rate <- false_alarm / (false_alarm + correct_rejection)
+    d_prime <- qnorm(hit_rate) - qnorm(false_alarm_rate)
+  })
+
+```
+
+
+
+```{r}
+#| eval: !expr both_conditions == FALSE
+#| results: asis
+
+cat("**The MPT model is estimated as soon as observations from both experimental conditions are available.**")
+```
+
+## MPT model
+
+```{r}
+#| label: mpt-model
+#| eval: !expr both_conditions
+
+model <- fit_mpt(
+  model = file.path(project_root, "model-equations", "wsw-6.eqn")
+  , restrictions = list(
+    G = 1/4
+  )
+  , data = d$mpt_data_hierarchical
+    , formula = ~ us_distinctiveness
+)
+summary(model)
+```
+
+```{r}
+#| label: mpt-model-posterior-differences
+#| eval: !expr both_conditions
+source(file.path(project_root, "R", "treestan-helper.R"))
+posterior_differences(model)
+```
+
+
