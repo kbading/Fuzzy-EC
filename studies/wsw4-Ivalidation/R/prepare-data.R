@@ -57,7 +57,7 @@ data <- within(data, {
   us_identity <- factor(us_identity, levels = us_levels)
 
   us_position <- Map(
-    x = source_mem
+    x = selected_us
     , y = us_options
     , f = function(x, y) {
       if(is.na(x)) return(NA)
