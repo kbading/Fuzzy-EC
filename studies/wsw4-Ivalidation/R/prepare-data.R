@@ -5,9 +5,9 @@ library(tinylabels)
 
 study_folder <- file.path(rprojroot::find_rstudio_root_file(), "studies", "wsw4-Ivalidation")
 
-utils::unzip(file.path(study_folder, "data-raw", "test.zip"), exdir = tempdir())
+utils::unzip(file.path(study_folder, "data-raw", "pilot1.zip"), exdir = tempdir())
 
-data <- file.path(tempdir(), "test.json") |>
+data <- file.path(tempdir(), "pilot1.json") |>
   lapply(function(x) {
     readLines(x) |>
     lapply(FUN = `[[`, i = 1L) |>
