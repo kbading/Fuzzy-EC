@@ -14,8 +14,8 @@ data <- file.path(tempdir(), "test.json") |>
     lapply(FUN = Filter, f = function(x) x != "") |>
     lapply(jsonlite::fromJSON, flatten = TRUE) |>
     # lapply(function(x) {x$uss <- NULL; x}) |>
-    dplyr::bind_rows() # unequal number of columns!
-    # do.call(what = "rbind")
+    # dplyr::bind_rows() # unequal number of columns!
+    do.call(what = "rbind")
   }) |>
   dplyr::bind_rows()
 
@@ -25,7 +25,8 @@ data <- data |>
   fill(url.srid, .direction = "downup") |>
   group_by(url.srid) |>
   fill(consent, pay_attention, serious, comment_study, careful_reading, aids, us_distinctiveness, `-1`, `-2`, `-3`, `-4`, `-0`, .direction = "downup") |>
-  ungroup()
+  ungroup() |>
+  as.data.frame()
 
 
 data$sports <- ifelse(
@@ -33,7 +34,11 @@ data$'-1'==TRUE | data$'-2'==TRUE | data$'-3'==TRUE | data$'-4'==TRUE | data$'-0
 , 1
 )
 data <- data[, grep(colnames(data), pattern = "^meta", invert = TRUE), drop = FALSE]
-summary(data)
+
+
+if(is.null(data$selected_us)) {
+  data$selected_us <- data$source_mem
+}
 
 data <- within(data, {
   evaluative_rating  <- as.numeric(evaluative_rating)
@@ -44,7 +49,7 @@ data <- within(data, {
   serious <- as.integer(serious)
   aids <- as.integer(aids)
   careful_reading <- as.integer(careful_reading)
-  selected_us <- source_mem
+
   us_position <- Map(
     x = source_mem
     , y = us_options
@@ -108,6 +113,239 @@ data <- subset(
   )
 
 data_list <- split(data, f = ~ sender)
+
+
+# Check learning phase ----
+
+split(data_list$learning_trial, ~ sid) |>
+  lapply(with, {
+    
+    # 1. Anzahl der Trials, CSs und USs
+    stopifnot(
+      length(cs) == 96
+      , length(unique(cs)) == 16
+      , length(unique(us_identity)) == 16
+      , all(table(cs) == 6)
+      , all(table(us_identity) == 6)
+    )
+    
+    # 2. Anzahl unterschiedlicher USs pro CS
+    stopifnot(
+      all(tapply(us_identity, cs, function(x) length(unique(x))) == 1)
+      , all(tapply(cs, us_identity, function(x) length(unique(x))) == 1)
+    )
+    stopifnot(
+      grepl(us_identity, pattern = "happy") == (us_valence == "positive")
+      , grepl(us_identity, pattern = "sad") == (us_valence == "negative") 
+    )
+    stopifnot(
+      !anyNA(cs)
+      , !anyNA(us_identity)
+      , !anyNA(us_valence)
+    )
+    stopifnot(
+      vapply(us_options, FUN = function(x) {
+        length(x) == 8 && length(unique(x)) == 8L
+      }, FUN.VALUE = logical(1L))
+    )
+    
+    # 7. Randomisierung der US-Identitäten: Jeder der 16 Männer soll genau einmal ausgewählt werden, entweder in seiner positiven oder seiner negativen Version.
+    
+    man_identity <- sub("_.*", "", us_identity)
+    
+    table(man_identity)
+    
+    stopifnot(
+      length(unique(man_identity)) == 16,
+      all(table(man_identity) == 6)
+    )
+    
+    # 8. korrekte similarity bedingung
+    us <- strsplit(us_identity, split = "_") |>
+      do.call(what = "rbind") |>
+      as.data.frame()
+    
+    stopifnot(
+      all(us$V3 == us_distinctiveness)
+    )
+    us_options <- lapply(us_options, FUN = strsplit, split = "_", fixed = TRUE) |>
+      unlist(recursive = FALSE) |>
+      do.call(what = "rbind") |>
+      as.data.frame()
+    
+    stopifnot(
+      all(us_options$V3 == us_distinctiveness)
+    )
+  })
+
+
+# Check recognition phase ----
+
+split(data_list$recognition_trial, ~ sid) |>
+  lapply(with, {
+
+    # CS-US-Zuordnungen aus der Lernphase derselben Person
+    pairs <- unique(data_list$learning_trial[
+      data_list$learning_trial$sid == sid[1L]
+      , c("cs", "us_identity", "us_valence")
+    ])
+    stopifnot(
+      nrow(pairs) == 16
+      , !anyDuplicated(pairs$cs)
+    )
+
+    # 1. Alle 16 CSs und 16 Foils genau einmal
+    is_cs <- cs %in% pairs$cs
+    stopifnot(
+      length(cs) == 32
+      , !anyNA(cs)
+      , !anyDuplicated(cs)
+      , sum(is_cs) == 16
+      , sum(!is_cs) == 16
+      , all(pairs$cs %in% cs)
+      , !anyNA(recognition_response)
+      , recognition_response %in% c("new", "old")
+    )
+
+    # 2. US-Valenz mit der Lernphase vergleichen (nur CSs)
+    idx <- match(cs, pairs$cs)
+    expected_us <- pairs$us_identity[idx]
+    expected_valence <- pairs$us_valence[idx]
+    stopifnot(
+      !anyNA(us_valence[is_cs])
+      , as.character(us_valence[is_cs]) == as.character(expected_valence[is_cs])
+    )
+
+    # 3. Acht unterschiedliche US-Optionen, vier positive und vier negative
+    stopifnot(
+      vapply(us_options, FUN = function(x) {
+        length(x) == 8 && length(unique(x)) == 8L &&
+          sum(grepl("_happy_", x)) == 4 && sum(grepl("_sad_", x)) == 4
+      }, FUN.VALUE = logical(1L))
+    )
+
+    # 4. Der korrekte US ist bei jedem CS enthalten
+    stopifnot(
+      vapply(which(is_cs), FUN = function(i) {
+        expected_us[i] %in% us_options[[i]]
+      }, FUN.VALUE = logical(1L))
+    )
+
+    # 5. Ausschließlich USs aus der Lernphase als Antwortoptionen
+    stopifnot(
+      vapply(us_options, FUN = function(x) {
+        all(x %in% pairs$us_identity)
+      }, FUN.VALUE = logical(1L))
+    )
+  })
+
+
+# Check memory phase ----
+
+split(data_list$memory_trial, ~ sid) |>
+  lapply(with, {
+
+    # CS-US-Zuordnungen aus der Lernphase derselben Person
+    pairs <- unique(data_list$learning_trial[
+      data_list$learning_trial$sid == sid[1L]
+      , c("cs", "us_identity", "us_valence")
+    ])
+    stopifnot(
+      nrow(pairs) == 16
+      , !anyDuplicated(pairs$cs)
+    )
+
+    # 1. Alle 16 CSs und 16 Foils genau einmal, wie in der Recognition-Phase
+    recognition <- data_list$recognition_trial[
+      data_list$recognition_trial$sid == sid[1L],
+    ]
+    is_cs <- cs %in% pairs$cs
+    stopifnot(
+      length(cs) == 32
+      , !anyNA(cs)
+      , !anyDuplicated(cs)
+      , sum(is_cs) == 16
+      , sum(!is_cs) == 16
+      , all(pairs$cs %in% cs)
+      , setequal(cs, recognition$cs)
+    )
+
+    # 2. US-Valenz mit der Lernphase vergleichen (nur CSs)
+    idx <- match(cs, pairs$cs)
+    expected_us <- pairs$us_identity[idx]
+    expected_valence <- pairs$us_valence[idx]
+    stopifnot(
+      !anyNA(us_valence[is_cs])
+      , as.character(us_valence[is_cs]) == as.character(expected_valence[is_cs])
+    )
+
+    # 3. Acht unterschiedliche US-Optionen, vier positive und vier negative
+    stopifnot(
+      vapply(us_options, FUN = function(x) {
+        length(x) == 8 && length(unique(x)) == 8L &&
+          sum(grepl("_happy_", x)) == 4 && sum(grepl("_sad_", x)) == 4
+      }, FUN.VALUE = logical(1L))
+    )
+
+    # 4. Der korrekte US ist bei jedem CS enthalten
+    stopifnot(
+      vapply(which(is_cs), FUN = function(i) {
+        expected_us[i] %in% us_options[[i]]
+      }, FUN.VALUE = logical(1L))
+    )
+
+    # 5. Ausschließlich USs aus der Lernphase als Antwortoptionen
+    stopifnot(
+      vapply(us_options, FUN = function(x) {
+        all(x %in% pairs$us_identity)
+      }, FUN.VALUE = logical(1L))
+    )
+
+    # 6. Nur bei "old" wird eine der angebotenen US-Optionen gewählt
+    is_old <- recognition$recognition_response[match(cs, recognition$cs)] == "old"
+    stopifnot(
+      !anyNA(selected_us[is_old])
+      , all(is.na(selected_us[!is_old]))
+      , vapply(which(is_old), FUN = function(i) {
+        selected_us[i] %in% us_options[[i]]
+      }, FUN.VALUE = logical(1L))
+    )
+  })
+
+
+# Check rating phase ----
+
+split(data_list$rating_trial, ~ sid) |>
+  lapply(with, {
+
+    # CS-US-Zuordnungen aus der Lernphase derselben Person
+    pairs <- unique(data_list$learning_trial[
+      data_list$learning_trial$sid == sid[1L]
+      , c("cs", "us_identity", "us_valence")
+    ])
+    stopifnot(
+      nrow(pairs) == 16
+      , !anyDuplicated(pairs$cs)
+    )
+
+    # 1. Alle 16 gelernten CSs genau einmal, keine Foils
+    stopifnot(
+      length(cs) == 16
+      , !anyNA(cs)
+      , !anyDuplicated(cs)
+      , setequal(cs, pairs$cs)
+      , !anyNA(evaluative_rating)
+    )
+
+    # 2. US-Valenz mit der Lernphase vergleichen
+    idx <- match(cs, pairs$cs)
+    expected_valence <- pairs$us_valence[idx]
+    stopifnot(
+      !anyNA(us_valence)
+      , as.character(us_valence) == as.character(expected_valence)
+    )
+  })
+
 
 
 cols_all <- c("sid", "cs", "us_identity", "us_valence", "us_distinctiveness")
