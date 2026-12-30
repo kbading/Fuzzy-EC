@@ -13,7 +13,7 @@ d <- readRDS(file.path(study_folder, "data", "data.rds"))$mpt_data_long |>
 
 # Trial-level model
 exp3_trial_model <- TreeStan::fit_mpt(
-  model = model_file
+  model = file.path(project_root, "model-equations", "wsw-6.eqn")
   , data = d
   , response = "mpt_response"
   , formula = list(
