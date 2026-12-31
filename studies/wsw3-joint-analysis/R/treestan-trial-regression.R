@@ -20,7 +20,7 @@ model <- TreeStan::fit_mpt(
     ~ task_focus + (1 | sid)
     , a ~ task_focus * evaluative_rating + (evaluative_rating | sid)
   )
-  , lm_formula = evaluative_rating ~ us_valence * (task_focus + delta(D) + delta(C) + delta(d)) + (us_valence | sid)
+  , lm_formula = evaluative_rating ~ us_valence * task_focus + (delta(D) + delta(C) + delta(d)) + (us_valence | sid)
   , restrictions = list(G = 1/4)
   , parameterization = "latent_location"
   , refresh = if(interactive()) 20L else 0L
