@@ -23,7 +23,8 @@ model <- TreeStan::fit_mpt(
   , lm_formula = evaluative_rating ~ us_valence * task_focus + (delta(D) + delta(C) + delta(d)) + (us_valence | sid)
   , restrictions = list(G = 1/4)
   , parameterization = "latent_location"
-  , refresh = if(interactive()) 20L else 0L
+  , refresh = 20L
+  , chains = 8L
 )
 
 
