@@ -25,6 +25,7 @@ model <- TreeStan::fit_mpt(
   , parameterization = "latent_location"
   , refresh = 20L
   , chains = 8L
+  , cores = 8L
 )
 
 
