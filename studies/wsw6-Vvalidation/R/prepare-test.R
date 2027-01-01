@@ -498,6 +498,6 @@ saveRDS(
 )
 
 table(data$url.srid)
-table(data$us_distinctiveness)/840
+table(data$reminder)/744
 table(data$comment_study)
 excluded_participants
