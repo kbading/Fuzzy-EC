@@ -53,7 +53,31 @@ data2 <- data2 |>
 
 ####
 
-data <- dplyr::bind_rows(data, data2)
+utils::unzip(file.path(study_folder, "data-raw", "pilot3.zip"), exdir = tempdir())
+
+data3 <- file.path(tempdir(), "pilot3.json") |>
+  lapply(function(x) {
+    readLines(x) |>
+      lapply(FUN = `[[`, i = 1L) |>
+      lapply(FUN = Filter, f = function(x) x != "") |>
+      lapply(jsonlite::fromJSON, flatten = TRUE) |>
+      # lapply(function(x) {x$uss <- NULL; x}) |>
+      dplyr::bind_rows() # unequal number of columns!
+  }) |>
+  dplyr::bind_rows()
+
+# data <- readRDS(file.path(study_folder, "data/study2.rds"))
+
+data3 <- data3 |>
+  fill(url.srid, .direction = "downup") |>
+  group_by(url.srid) |>
+  fill(consent, pay_attention, serious, comment_study, careful_reading, aids, us_distinctiveness, `-1`, `-2`, `-3`, `-4`, `-0`, .direction = "downup") |>
+  ungroup() |>
+  as.data.frame()
+
+####
+
+data <- dplyr::bind_rows(data, data2, data3)
 
 
 data$sports <- ifelse(
@@ -131,14 +155,14 @@ data <- split(data, ~ sid) |>
     } else if(!anyNA(y$us_valence) & all(is.na(y$us_neckline))) {
       x$reminder <- "valence"
     } else {
-      stop("Error in recondstructing reminder condition.")
+      x$reminder <- "none"
     }
     x
   }) |>
   do.call(what = "rbind")
 
-data$reminder <- factor(data$reminder, levels = c("valence", "neckline"))
-
+data$reminder <- factor(data$reminder, levels = c("valence", "neckline", "none"))
+table(data$reminder, useNA = "ifany")
 # Exclusion criteria ----
 
 # always old or always new
@@ -188,7 +212,7 @@ excluded_participants <- list(
 
 data <- subset(
   data
-  , !(sid %in% unlist(excluded_participants))
+  , TRUE # !(sid %in% unlist(excluded_participants))
 ) |>
   label_variables(
     us_valence = "US valence"
@@ -433,7 +457,7 @@ memory$mpt_response <- with(memory, {
 })
 
 memory$mpt_response_condition <- paste0(
-  ifelse(memory$reminder == "valence", "x1_", "x2_")
+  as.character(factor(memory$reminder, levels = c("valence", "neckline", "none"), labels = c("x1_", "x2_", "x3_")))
   , memory$mpt_response
 )
 
@@ -452,11 +476,12 @@ MPTinR::check.mpt(
 
 TreeBUGS::withinSubjectEQN(
   eqnfile = file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6.eqn")
-  , labels = c("x1", "x2")
-  , save = file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6-two-conditions.eqn")
+  , labels = c("x1", "x2", "x3")
+  , save = file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6-three-conditions.eqn")
 )
+
 level_order <- MPTinR::check.mpt(
-  file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6-two-conditions.eqn")
+  file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6-three-conditions.eqn")
 )$eqn.order.categories
 memory$mpt_response_condition <- factor(memory$mpt_response_condition, levels = level_order)
 stopifnot(!anyNA(memory$mpt_response_condition))
@@ -475,10 +500,10 @@ mpt_data_hierarchical <- merge(
 rownames(mpt_data_hierarchical) <- as.character(mpt_data_hierarchical$sid)
 
 HMMTreeC::fit_mpt(
-  model = file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6-two-conditions.eqn")
+  model = file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6-three-conditions.eqn")
   , data = mpt_data
   , restrictions = list(
-    G = "G_x1 = G_x2"
+    G = "G_x1 = G_x2 = G_x3"
     , G = 1/4
   )
   , fisher_information = "p"
