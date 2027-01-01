@@ -386,9 +386,11 @@ memory$mpt_response <- with(memory, {
 })
 
 memory$mpt_response_condition <- paste0(
-  memory$mpt_response
-  , ifelse(memory$us_distinctiveness == "distinct", "_x1", "_x2")
+  ifelse(memory$us_distinctiveness == "distinct", "x1_", "x2_")
+  , memory$mpt_response
 )
+
+
 
 unique(memory$mpt_response)
 level_order <- MPTinR::check.mpt(
@@ -405,6 +407,14 @@ mpt_data_hierarchical <- merge(
   , sort = FALSE
 )
 rownames(mpt_data_hierarchical) <- as.character(mpt_data_hierarchical$sid)
+
+level_order <- MPTinR::check.mpt(
+  file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6-two-conditions.eqn")
+)$eqn.order.categories
+
+memory$mpt_response_condition <- factor(memory$mpt_response_condition, levels = level_order)
+stopifnot(!anyNA(memory$mpt_response_condition))
+mpt_data <- as.data.frame(unclass(table(!is.na(memory$sid), memory$mpt_response_condition)))
 
 # Evaluative ratings ----
 rating <- subset(
@@ -431,7 +441,7 @@ saveRDS(
     rating = rating
     , rating_wide = rating_wide
     , memory = memory
-    # , mpt_data = mpt_data
+    , mpt_data = mpt_data
     , mpt_data_hierarchical = mpt_data_hierarchical
     , excluded_participants = excluded_participants
   )

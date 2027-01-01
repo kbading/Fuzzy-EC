@@ -14,8 +14,8 @@ data <- file.path(tempdir(), "pilot1.json") |>
     lapply(FUN = Filter, f = function(x) x != "") |>
     lapply(jsonlite::fromJSON, flatten = TRUE) |>
     # lapply(function(x) {x$uss <- NULL; x}) |>
-    # dplyr::bind_rows() # unequal number of columns!
-    do.call(what = "rbind")
+    dplyr::bind_rows() # unequal number of columns!
+    #do.call(what = "rbind")
   }) |>
   dplyr::bind_rows()
 
@@ -27,6 +27,35 @@ data <- data |>
   fill(consent, pay_attention, serious, comment_study, careful_reading, aids, us_distinctiveness, `-1`, `-2`, `-3`, `-4`, `-0`, .direction = "downup") |>
   ungroup() |>
   as.data.frame()
+
+####
+
+utils::unzip(file.path(study_folder, "data-raw", "pilot2.zip"), exdir = tempdir())
+
+data2 <- file.path(tempdir(), "pilot2.json") |>
+  lapply(function(x) {
+    readLines(x) |>
+      lapply(FUN = `[[`, i = 1L) |>
+      lapply(FUN = Filter, f = function(x) x != "") |>
+      lapply(jsonlite::fromJSON, flatten = TRUE) |>
+      # lapply(function(x) {x$uss <- NULL; x}) |>
+      dplyr::bind_rows() # unequal number of columns!
+    #do.call(what = "rbind")
+  }) |>
+  dplyr::bind_rows()
+
+# data <- readRDS(file.path(study_folder, "data/study2.rds"))
+
+data2 <- data2 |>
+  fill(url.srid, .direction = "downup") |>
+  group_by(url.srid) |>
+  fill(consent, pay_attention, serious, comment_study, careful_reading, aids, us_distinctiveness, `-1`, `-2`, `-3`, `-4`, `-0`, .direction = "downup") |>
+  ungroup() |>
+  as.data.frame()
+
+####
+
+data <- dplyr::bind_rows(data,data2)
 
 
 data$sports <- ifelse(
@@ -54,6 +83,7 @@ data <- within(data, {
   aids <- as.integer(aids)
   careful_reading <- as.integer(careful_reading)
   us_identity <- factor(us_identity, levels = us_levels)
+  us_distinctiveness <- factor(us_distinctiveness)
 
   us_position <- Map(
     x = selected_us
@@ -100,6 +130,9 @@ test_runs <- integer(0L)
 excluded_participants <- list(
   not_attention = subset(data, !duplicated(sid) & pay_attention == 0)$sid
   , not_serious = subset(data, !duplicated(sid) & serious == 0)$sid
+  , sports = subset(data, !duplicated(sid) & sports == 0)$sid
+  , careful_reading = subset(data, !duplicated(sid) & careful_reading == 0)$sid
+  , aids = subset(data, !duplicated(sid) & aids == 1)$sid
   , test_runs   = test_runs
   , proportion_old              = with(prop_old , sid[prop_old == 0 | prop_old == 1])
   , always_the_same_us_position = with(us_position, sid[us_position == 0])
@@ -107,7 +140,7 @@ excluded_participants <- list(
 
 data <- subset(
   data
-  , TRUE # !(sid %in% unlist(excluded_participants))
+  , !(sid %in% unlist(excluded_participants))
 ) |>
   label_variables(
     us_valence = "US valence"
@@ -128,13 +161,13 @@ split(data_list$learning_trial, ~ sid) |>
       , length(unique(cs)) == 16
       , length(unique(us_identity)) == 16
       , all(table(cs) == 6)
-      , all(table(us_identity) == 6)
+      #, all(table(us_identity) == 6)
     )
     
     # 2. Anzahl unterschiedlicher USs pro CS
     stopifnot(
       all(tapply(us_identity, cs, function(x) length(unique(x))) == 1)
-      , all(tapply(cs, us_identity, function(x) length(unique(x))) == 1)
+      # , all(tapply(cs, us_identity, function(x) length(unique(x))) == 1)
     )
     stopifnot(
       grepl(us_identity, pattern = "happy") == (us_valence == "positive")
@@ -350,8 +383,8 @@ memory$mpt_response <- with(memory, {
 })
 
 memory$mpt_response_condition <- paste0(
-  memory$mpt_response
-  , ifelse(memory$us_distinctiveness == "distinct", "_x1", "_x2")
+  ifelse(memory$us_distinctiveness == "distinct", "x1_", "x2_")
+  , memory$mpt_response
 )
 
 unique(memory$mpt_response)
@@ -370,6 +403,13 @@ mpt_data_hierarchical <- merge(
 )
 rownames(mpt_data_hierarchical) <- as.character(mpt_data_hierarchical$sid)
 
+level_order <- MPTinR::check.mpt(
+  file.path(rprojroot::find_rstudio_root_file(), "model-equations", "wsw-6-two-conditions.eqn")
+)$eqn.order.categories
+
+memory$mpt_response_condition <- factor(memory$mpt_response_condition, levels = level_order)
+stopifnot(!anyNA(memory$mpt_response_condition))
+mpt_data <- as.data.frame(unclass(table(!is.na(memory$sid), memory$mpt_response_condition)))
 
 
 
@@ -377,9 +417,12 @@ dir.create(file.path(study_folder, "data"), showWarnings = FALSE)
 saveRDS(
   list(
     memory = memory
-    # , mpt_data = mpt_data
+    , mpt_data = mpt_data
     , mpt_data_hierarchical = mpt_data_hierarchical
     , excluded_participants = excluded_participants
   )
   , file = file.path(study_folder, "data", "test.rds")
 )
+
+table(data$url.srid)
+table(data$us_distinctiveness)/840

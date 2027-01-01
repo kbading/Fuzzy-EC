@@ -16,7 +16,7 @@ library(TreeStan)
 project_root <- rprojroot::find_rstudio_root_file()
 study_folder <- file.path(project_root, "studies", "wsw4-Ivalidation")
 
-d <- readRDS(file.path(study_folder, "data", "data.rds"))
+d <- readRDS(file.path(study_folder, "data", "test.rds"))
 
 both_conditions <- length(unique(d$mpt_data_hierarchical$us_distinctiveness)) == 2L
 ```
@@ -60,8 +60,8 @@ model <- fit_mpt(
   , restrictions = list(
     G = 1/4
   )
-  , data = d$mpt_data_hierarchical
-    , formula = ~ us_distinctiveness
+  , data = d$mpt_data_hierarchical #rbind(d$mpt_data_hierarchical, d$mpt_data_hierarchical)
+   , formula = ~ us_distinctiveness
 )
 summary(model)
 ```
@@ -71,6 +71,59 @@ summary(model)
 #| eval: !expr both_conditions
 source(file.path(project_root, "R", "treestan-helper.R"))
 posterior_differences(model)
+```
+
+
+```{r}
+HMMTreeC::fit_mpt(
+  model = file.path(project_root, "model-equations", "wsw-6.eqn")
+  , restrictions = list(
+    G = 1/4
+  )
+  , data = subset(d$mpt_data_hierarchical,  us_distinctiveness == "distinct")
+)
+HMMTreeC::fit_mpt(
+  model = file.path(project_root, "model-equations", "wsw-6.eqn")
+  , restrictions = list(
+    G = 1/4
+  )
+  , data = subset(d$mpt_data_hierarchical,  us_distinctiveness == "similar")
+)
+
+```
+
+```{r}
+baseline_restrictions <- list(
+  G = c("G_x1", "G_x2")
+  , G = 1/4
+)
+
+hypothesis_restrictions <- list(
+  baseline = list()
+  , D_equal = list(D = "D_x1 = D_x2")
+  , I_equal = list(C = "C_x1 = C_x2")
+  , V_equal = list(V = "d_x1 = d_x2")
+  , a_equal = list(a = "a_x1 = a_x2")
+  , b_equal = list(b = "b_x1 = b_x2")
+  , omnibus = list("D_x1 = D_x2", "C_x1 = C_x2", "a_x1 = a_x2", "b_x1 = b_x2")
+  , omnibus2 = list("D_x1 = D_x2", "C_x1 = C_x2", "a_x1 = a_x2")
+  , omnibus3 = list("D_x1 = D_x2", "a_x1 = a_x2")
+  , omnibus4 = list("D_x1 = D_x2", "a_x1 = a_x2", "b_x1 = b_x2")
+)
+
+models <- lapply(
+  hypothesis_restrictions
+  , FUN = function(hypothesis) {
+    HMMTreeC::fit_mpt(
+      model = file.path(project_root, "model-equations", "wsw-6-two-conditions.eqn")
+      , restrictions = c(baseline_restrictions, hypothesis)
+      , data = d$mpt_data
+    )
+  }
+)
+
+HMMTreeC::compare(models)
+models$baseline
 ```
 
 
